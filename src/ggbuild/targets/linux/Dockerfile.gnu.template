@@ -79,6 +79,22 @@ RUN case "$(uname -m)" in \
         | sha256sum -c - \
     && rm -rf /tmp/sccache*
 
+# Rocky Linux 8's GCC does not default to position-independent executables.
+# Append the default its distribution builds get from redhat-rpm-config:
+# -fPIE unless a PIC mode is chosen, and -pie unless linking -shared,
+# -static or -r.  Keeping this in the compiler, rather than in CFLAGS and
+# LDFLAGS, leaves the recorded flags (such as pg_config's) usable elsewhere.
+RUN specs="$(dirname "$(gcc -print-libgcc-file-name)")/specs" \
+    && gcc -dumpspecs > "$specs" \
+    && printf '%s\n' \
+        '*self_spec:' \
+        '+ %{!r:%{!fpie:%{!fPIE:%{!fpic:%{!fPIC:%{!fno-pic:%{!fno-pie:%{!fno-PIE:-fPIE}}}}}}}} %{!shared:%{!static:%{!static-pie:%{!r:%{!no-pie:-pie}}}}}' \
+        '' >> "$specs" \
+    && printf 'int main(void) { return 0; }\n' > /tmp/pie.c \
+    && gcc /tmp/pie.c -o /tmp/pie \
+    && readelf -d /tmp/pie | grep -q 'Flags:.*PIE' \
+    && rm -f /tmp/pie /tmp/pie.c
+
 RUN find /usr/lib/locale -mindepth 1 -maxdepth 1 \
         ! -name C.utf8 -exec rm -rf '{}' + \
     && rm -f \

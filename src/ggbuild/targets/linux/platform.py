@@ -20,6 +20,7 @@ class LinuxGenericTarget(generic.GenericTarget, targets.LinuxTarget):
     def ident(self) -> str:
         return f"{self.libc}linux"
 
+    # @lat: [[packaging#Portable and Native Outputs#Hardened Code Generation]]
     def get_global_cflags(self, build: targets.Build) -> list[str]:
         flags = super().get_global_cflags(build)
         return [
@@ -28,10 +29,20 @@ class LinuxGenericTarget(generic.GenericTarget, targets.LinuxTarget):
             "-O2",
             "-D_FORTIFY_SOURCE=2",
             "-fstack-protector-strong",
+            "-fstack-clash-protection",
+            *self.get_control_flow_protection_cflags(),
             "-Wdate-time",
             "-Wformat",
             "-Werror=format-security",
         ]
+
+    def get_control_flow_protection_cflags(self) -> list[str]:
+        if self.arch == "x86_64":
+            return ["-fcf-protection"]
+        # The glibc build root's GCC 8 predates -mbranch-protection.
+        if self.arch == "aarch64" and self.libc == "musl":
+            return ["-mbranch-protection=standard"]
+        return []
 
     def get_global_ldflags(self, build: targets.Build) -> list[str]:
         flags = super().get_global_ldflags(build)
@@ -40,6 +51,7 @@ class LinuxGenericTarget(generic.GenericTarget, targets.LinuxTarget):
             "-static-libgcc",
             "-static-libstdc++",
             "-Wl,--as-needed,-zorigin,--disable-new-dtags,-zrelro,-znow",
+            "-Wl,-znoexecstack",
         ]
 
     def get_builder(self) -> type[linbuild.GenericLinuxBuild]:
