@@ -16,6 +16,14 @@ Generic Linux and macOS produce relocatable archive layouts. Debian and RPM buil
 
 Portable does not mean statically linked. The builder bundles required non-system shared libraries, writes controlled runtime paths, and permits only a target-defined system-library baseline.
 
+### Hardened Code Generation
+
+Generic Linux targets compile and link with distribution-style hardening, because portable archives are not rebuilt by a distribution that would add it.
+
+Every package gets `_FORTIFY_SOURCE=2`, `-fstack-protector-strong`, `-fstack-clash-protection`, full RELRO with immediate binding, and a non-executable stack. Control-flow protection is `-fcf-protection` on x86-64 and `-mbranch-protection=standard` on AArch64 musl; the glibc build root's GCC 8 predates that AArch64 option.
+
+Executables are position independent. Alpine's GCC already defaults to PIE; the glibc build root's GCC 8 does not, so its image appends the default that Red Hat's own builds get: `-fPIE` unless a PIC mode is chosen, and `-pie` unless linking `-shared`, `-static` or `-r`. Passing `-pie` in `LDFLAGS` instead would turn shared libraries into executables under GCC 8, and spec files named in the flags would leak into recorded build flags such as `pg_config`'s. macOS needs no equivalent: arm64 executables are always position independent.
+
 ## Build Lifecycle and Staging
 
 Each low-level build moves through preparation, source materialization, recipe stages, packaging preparation, target packaging, and artifact export.
